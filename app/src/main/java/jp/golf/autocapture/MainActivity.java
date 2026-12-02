@@ -26,21 +26,22 @@ import java.util.Locale;
 import java.util.concurrent.*;
 
 public class MainActivity extends ComponentActivity {
- enum State { WAIT, STARTING, READY, SWING, SAVING }
+ enum State { WAIT, STARTING, READY, SWING, FINISHING, SAVING }
  State state=State.WAIT;
- PreviewView preview; TextView status,count; Button toggle,play; Spinner sound,direction,hand; CheckBox autoPlay; SeekBar sensitivity; VideoView replay;
+ PreviewView preview; TextView status,count; Button toggle,play; Spinner sound,direction,hand,tail; CheckBox autoPlay; SeekBar sensitivity; VideoView replay;
  ProcessCameraProvider provider; VideoCapture<Recorder> video; Recording recording;
  PoseDetector detector; ExecutorService analysis=Executors.newSingleThreadExecutor(), io=Executors.newSingleThreadExecutor();
- Handler handler=new Handler(Looper.getMainLooper()); ToneGenerator tone; TextToSpeech tts; boolean voiceReady,active,front,busy,keep,raised; int saved;
- long stableSince,recordStart,swingStart,lastMotion,previousTime; float lastX,lastY,baseX,baseY,baseScale; File temp; Uri latest; String captureLabel;
+ Handler handler=new Handler(Looper.getMainLooper()); ToneGenerator tone; TextToSpeech tts; boolean voiceReady,active,front,busy,keep; int saved;
+ long stableSince,recordStart,swingStart,previousTime; float lastX,lastY,lastSx,lastSy,lastHx,lastHy; final SwingPhase phases=new SwingPhase(); File temp; Uri latest; String captureLabel;
  @Override public void onCreate(Bundle b){super.onCreate(b); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); tone=new ToneGenerator(AudioManager.STREAM_MUSIC,75); tts=new TextToSpeech(this,s->{if(s==TextToSpeech.SUCCESS){tts.setLanguage(Locale.JAPAN);voiceReady=true;}});
  detector=PoseDetection.getClient(new PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build());
  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(12,12,12,12);root.setBackgroundColor(0xff14181d);
- TextView title=new TextView(this);title.setText("Golf Auto Capture  1.0.0");title.setTextSize(22);root.addView(title);
+ TextView title=new TextView(this);title.setText("Golf Auto Capture  1.0.1");title.setTextSize(22);root.addView(title);
  preview=new PreviewView(this);preview.setScaleType(PreviewView.ScaleType.FIT_CENTER);root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
  status=new TextView(this);status.setTextSize(21);status.setGravity(Gravity.CENTER);root.addView(status); count=new TextView(this);root.addView(count);count.setText("保存済み 0 本");
  LinearLayout row=new LinearLayout(this);direction=spinner("正面","後方");hand=spinner("右打ち","左打ち");sound=spinner("効果音","音声案内","両方","無音");row.addView(direction,new LinearLayout.LayoutParams(0,-2,1));row.addView(hand,new LinearLayout.LayoutParams(0,-2,1));row.addView(sound,new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
  TextView sens=new TextView(this);sens.setText("検出感度（右ほど敏感）");root.addView(sens);sensitivity=new SeekBar(this);sensitivity.setMax(100);sensitivity.setProgress(50);root.addView(sensitivity);
+ LinearLayout tailRow=new LinearLayout(this);TextView tailLabel=new TextView(this);tailLabel.setText("フィニッシュ後の余裕");tailRow.addView(tailLabel,new LinearLayout.LayoutParams(0,-2,1));tail=spinner("0.5秒","1秒","2秒");tail.setSelection(1);tailRow.addView(tail,new LinearLayout.LayoutParams(0,-2,1));root.addView(tailRow);
  autoPlay=new CheckBox(this);autoPlay.setText("撮影後に自動再生（戻ると撮影再開）");root.addView(autoPlay);
  toggle=new Button(this);toggle.setText("自動撮影開始");root.addView(toggle);toggle.setOnClickListener(v->{if(active)stopSession();else{if(video==null||busy)return;active=true;stableSince=0;toggle.setText("自動撮影停止");show("アドレスを取ってください",0xffeeeeee);}});
  LinearLayout buttons=new LinearLayout(this);Button camera=new Button(this);camera.setText("カメラ切替");buttons.addView(camera,new LinearLayout.LayoutParams(0,-2,1));camera.setOnClickListener(v->{if(!active&&!busy){front=!front;bind();}});play=new Button(this);play.setText("最新動画を再生");play.setEnabled(false);buttons.addView(play,new LinearLayout.LayoutParams(0,-2,1));play.setOnClickListener(v->{if(!busy)openReplay();});root.addView(buttons);setContentView(root);show("撮影開始を押してください",Color.WHITE);
@@ -53,14 +54,33 @@ public class MainActivity extends ComponentActivity {
  PoseLandmark lm(Pose p,int id){return p.getPoseLandmark(id);}
  boolean valid(PoseLandmark... a){for(PoseLandmark l:a)if(l==null||l.getInFrameLikelihood()<.5f)return false;return true;}
  float x(PoseLandmark l){return l.getPosition().x;} float y(PoseLandmark l){return l.getPosition().y;}
- void pose(Pose p){if(!active||state==State.SAVING||state==State.STARTING)return;long now=SystemClock.elapsedRealtime();PoseLandmark ls=lm(p,11),rs=lm(p,12),lw=lm(p,15),rw=lm(p,16),lh=lm(p,23),rh=lm(p,24),la=lm(p,27),ra=lm(p,28);
- if(!valid(ls,rs,lw,rw,lh,rh)){stableSince=0;if(state==State.READY&&now-recordStart>15000)finish(false);if(state==State.SWING&&now-swingStart>6500)finish(raised);return;}
- float sx=(x(ls)+x(rs))/2,sy=(y(ls)+y(rs))/2,hx=(x(lh)+x(rh))/2,hy=(y(lh)+y(rh))/2, wx=(x(lw)+x(rw))/2,wy=(y(lw)+y(rw))/2;float scale=Math.max(25,(float)Math.hypot(sx-hx,sy-hy));float dt=Math.max(50,now-previousTime);float speed=previousTime==0||dt>700?1:(float)Math.hypot(wx-lastX,wy-lastY)/scale*1000/dt;lastX=wx;lastY=wy;previousTime=now;
+ void pose(Pose p){
+ if(!active||state==State.SAVING||state==State.STARTING||state==State.FINISHING)return;
+ long now=SystemClock.elapsedRealtime();PoseLandmark ls=lm(p,11),rs=lm(p,12),lw=lm(p,15),rw=lm(p,16),lh=lm(p,23),rh=lm(p,24),la=lm(p,27),ra=lm(p,28);
+ if(!valid(ls,rs,lw,rw,lh,rh)){stableSince=0;previousTime=0;phases.trackingLost();return;}
+ float sx=(x(ls)+x(rs))/2,sy=(y(ls)+y(rs))/2,hx=(x(lh)+x(rh))/2,hy=(y(lh)+y(rh))/2,wx=(x(lw)+x(rw))/2,wy=(y(lw)+y(rw))/2;
+ float scale=Math.max(25,(float)Math.hypot(sx-hx,sy-hy));float dt=Math.max(16,now-previousTime);
+ boolean fresh=previousTime!=0&&dt<700;
+ float speed=fresh?(float)Math.hypot(wx-lastX,wy-lastY)/scale*1000/dt:1;
+ float bodySpeed=fresh?(float)(Math.hypot(sx-lastSx,sy-lastSy)+Math.hypot(hx-lastHx,hy-lastHy))/(2*scale)*1000/dt:1;
+ lastX=wx;lastY=wy;lastSx=sx;lastSy=sy;lastHx=hx;lastHy=hy;previousTime=now;
+ if(!fresh){stableSince=0;phases.trackingLost();return;}
  boolean address=valid(la,ra)&&wy>sy+scale*.65f&&wy<Math.max(y(la),y(ra))&&Math.hypot(x(lw)-x(rw),y(lw)-y(rw))<scale*.8f;
  float threshold=.65f-sensitivity.getProgress()*.004f;
- if(state==State.WAIT){if(address&&speed<.40f){if(stableSince==0)stableSince=now;if(now-stableSince>=1000){baseX=wx;baseY=wy;baseScale=scale;startRecording();}}else stableSince=0;}
- else if(state==State.READY){float displacement=(float)Math.hypot(wx-baseX,wy-baseY)/baseScale;if(displacement>threshold&&speed>.35f){swingStart=now;lastMotion=now;raised=false;state=State.SWING;show("スイング撮影中",0xffff6262);long token=swingStart;handler.postDelayed(()->{if(state==State.SWING&&swingStart==token)finish(raised);},6500);}else if(now-recordStart>15000){finish(false);}}
- else if(state==State.SWING){if(wy<baseY-baseScale*.65f)raised=true;if(speed>.45f)lastMotion=now;long elapsed=now-swingStart;if(elapsed>6500||(elapsed>1700&&now-lastMotion>1000)){float d=(float)Math.hypot(wx-baseX,wy-baseY)/baseScale;finish(raised&&(elapsed>2200||d>.45f));}}
+ if(state==State.WAIT){if(address&&speed<.40f&&bodySpeed<.28f){if(stableSince==0)stableSince=now;if(now-stableSince>=1000){phases.reset(wx,wy,scale,sx,sy,hx,hy);startRecording();}}else stableSince=0;return;}
+ SwingPhase.Phase before=phases.phase;
+ SwingPhase.Phase phase=phases.update(wx,wy,sx,sy,hx,hy,speed,bodySpeed,threshold);
+ if(phase==before)return;
+ switch(phase){
+ case BACKSWING: swingStart=now;state=State.SWING;show("バックスイング検出",0xffff6262);long token=swingStart;
+ handler.postDelayed(()->{if(state==State.SWING&&swingStart==token){finish(false);show("動作判定未完了：再撮影してください",Color.RED);}},20000);break;
+ case DOWNSWING:show("切り返し・ダウンスイング",0xffff6262);break;
+ case IMPACT:show("インパクト付近通過",0xffff6262);break;
+ case FOLLOW:show("フォロースルー検出",0xffff6262);break;
+ case FINISH:state=State.FINISHING;show("フィニッシュ検出",0xff64df90);long endToken=swingStart;long delay=new long[]{500,1000,2000}[tail.getSelectedItemPosition()];handler.postDelayed(()->{if(state==State.FINISHING&&swingStart==endToken)finish(true);},delay);break;
+ case CANCEL:finish(false);break;
+ default:break;
+ }
  }
  void startRecording(){if(video==null||busy)return;captureLabel=(direction.getSelectedItemPosition()==0?"FaceOn":"DownLine")+"_"+(hand.getSelectedItemPosition()==0?"RH":"LH");state=State.STARTING;busy=true;keep=false;temp=new File(getCacheDir(),"capture_"+System.currentTimeMillis()+".mp4");try{recording=video.getOutput().prepareRecording(this,new FileOutputOptions.Builder(temp).build()).start(ContextCompat.getMainExecutor(this),event->{if(event instanceof VideoRecordEvent.Start){recordStart=SystemClock.elapsedRealtime();if(!active||state==State.SAVING){return;}state=State.READY;show("準備完了　スイングしてください",0xff64df90);signal(false);long token=recordStart;handler.postDelayed(()->{if(state==State.READY&&recordStart==token)finish(false);},15000);}else if(event instanceof VideoRecordEvent.Finalize){boolean ok=keep&&!((VideoRecordEvent.Finalize)event).hasError();File source=temp;long trim=Math.max(0,swingStart-recordStart-2000);recording=null;if(ok){io.execute(()->save(source,trim));}else{source.delete();reset();}}});}catch(Exception e){temp.delete();reset();show("録画開始失敗",Color.RED);}}
  void finish(boolean save){if(state==State.SAVING)return;keep=save;state=State.SAVING;show(save?"保存中…":"次の撮影を準備中…",Color.WHITE);if(recording!=null)recording.stop();else reset();}
