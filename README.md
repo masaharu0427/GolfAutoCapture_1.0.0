@@ -19,3 +19,6 @@
 
 ## 検証
 `javac -d /tmp/gac-test app/src/main/java/jp/golf/autocapture/SwingPhase.java tests/SwingPhaseTest.java` と `java -cp /tmp/gac-test jp.golf.autocapture.SwingPhaseTest` で合成座標による局面判定のテストを実行できます。Androidビルドと実動画・実機での検証は別途必要です。
+
+### 1.0.3
+アドレス判定を緩和。肩・骨盤の静止を録画開始の必須条件から外し、足首が見えない場合も判定可能にした。検出感度をアドレスにも反映し、待機状態の理由を表示。フィニッシュ判定と0.2/0.5/0.7秒設定は維持。実機未検証。
