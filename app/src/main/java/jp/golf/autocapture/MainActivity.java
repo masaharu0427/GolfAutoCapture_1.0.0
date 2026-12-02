@@ -36,7 +36,7 @@ public class MainActivity extends ComponentActivity {
  @Override public void onCreate(Bundle b){super.onCreate(b); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); tone=new ToneGenerator(AudioManager.STREAM_MUSIC,75); tts=new TextToSpeech(this,s->{if(s==TextToSpeech.SUCCESS){tts.setLanguage(Locale.JAPAN);voiceReady=true;}});
  detector=PoseDetection.getClient(new PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build());
  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(12,12,12,12);root.setBackgroundColor(0xff14181d);
- TextView title=new TextView(this);title.setText("Golf Auto Capture  1.0.3");title.setTextSize(22);root.addView(title);
+ TextView title=new TextView(this);title.setText("Golf Auto Capture  1.0.4");title.setTextSize(22);root.addView(title);
  preview=new PreviewView(this);preview.setScaleType(PreviewView.ScaleType.FIT_CENTER);root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
  status=new TextView(this);status.setTextSize(21);status.setGravity(Gravity.CENTER);root.addView(status); count=new TextView(this);root.addView(count);count.setText("保存済み 0 本");
  LinearLayout row=new LinearLayout(this);direction=spinner("正面","後方");hand=spinner("右打ち","左打ち");sound=spinner("効果音","音声案内","両方","無音");row.addView(direction,new LinearLayout.LayoutParams(0,-2,1));row.addView(hand,new LinearLayout.LayoutParams(0,-2,1));row.addView(sound,new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
@@ -73,10 +73,10 @@ public class MainActivity extends ComponentActivity {
  if(phase==before)return;
  switch(phase){
  case BACKSWING: swingStart=now;state=State.SWING;show("バックスイング検出",0xffff6262);long token=swingStart;
- handler.postDelayed(()->{if(state==State.SWING&&swingStart==token){finish(false);show("動作判定未完了：再撮影してください",Color.RED);}},20000);break;
+ handler.postDelayed(()->{if(state==State.SWING&&swingStart==token){if(phases.phase==SwingPhase.Phase.FOLLOW){finish(true);show("終了判定未完了：予備保存中…",Color.WHITE);}else{finish(false);show("動作判定未完了：再撮影してください",Color.RED);}}},20000);break;
  case DOWNSWING:show("切り返し・ダウンスイング",0xffff6262);break;
  case IMPACT:show("インパクト付近通過",0xffff6262);break;
- case FOLLOW:show("フォロースルー検出",0xffff6262);break;
+ case FOLLOW:show("フォロースルー検出：フィニッシュ待ち",0xffff6262);break;
  case FINISH:state=State.FINISHING;show("フィニッシュ検出",0xff64df90);long endToken=swingStart;long delay=new long[]{200,500,700}[tail.getSelectedItemPosition()];handler.postDelayed(()->{if(state==State.FINISHING&&swingStart==endToken)finish(true);},delay);break;
  case CANCEL:finish(false);break;
  default:break;

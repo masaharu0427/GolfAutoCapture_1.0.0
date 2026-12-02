@@ -32,11 +32,13 @@ final class SwingPhase {
     break;
    case IMPACT:
     followPeak=Math.max(followPeak,lift);
-    if(lift>.48f && (delta>.025f || wristSpeed>.30f)){phase=Phase.FOLLOW;quiet=0;}
+    if(lift>.48f && (delta>.025f || wristSpeed>.30f)){phase=Phase.FOLLOW;quiet=returning=0;}
     break;
    case FOLLOW:
     followPeak=Math.max(followPeak,lift);
-    if(followPeak>.80f && bodyMoved && wristSpeed<.42f && bodySpeed<.28f && lift>.48f){if(++quiet>=4)phase=Phase.FINISH;}else quiet=0;
+    // A confirmed follow-through may end high, low, or with immediate club lowering.
+    if(wristSpeed<.85f && Math.abs(delta)<.10f){if(++quiet>=4)phase=Phase.FINISH;}else quiet=0;
+    if(followPeak-lift>.28f && delta<-.025f){if(++returning>=2)phase=Phase.FINISH;}else returning=0;
     break;
    default: break;
   }
