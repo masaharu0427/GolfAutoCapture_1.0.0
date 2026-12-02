@@ -36,12 +36,12 @@ public class MainActivity extends ComponentActivity {
  @Override public void onCreate(Bundle b){super.onCreate(b); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); tone=new ToneGenerator(AudioManager.STREAM_MUSIC,75); tts=new TextToSpeech(this,s->{if(s==TextToSpeech.SUCCESS){tts.setLanguage(Locale.JAPAN);voiceReady=true;}});
  detector=PoseDetection.getClient(new PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build());
  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(12,12,12,12);root.setBackgroundColor(0xff14181d);
- TextView title=new TextView(this);title.setText("Golf Auto Capture  1.0.1");title.setTextSize(22);root.addView(title);
+ TextView title=new TextView(this);title.setText("Golf Auto Capture  1.0.2");title.setTextSize(22);root.addView(title);
  preview=new PreviewView(this);preview.setScaleType(PreviewView.ScaleType.FIT_CENTER);root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
  status=new TextView(this);status.setTextSize(21);status.setGravity(Gravity.CENTER);root.addView(status); count=new TextView(this);root.addView(count);count.setText("保存済み 0 本");
  LinearLayout row=new LinearLayout(this);direction=spinner("正面","後方");hand=spinner("右打ち","左打ち");sound=spinner("効果音","音声案内","両方","無音");row.addView(direction,new LinearLayout.LayoutParams(0,-2,1));row.addView(hand,new LinearLayout.LayoutParams(0,-2,1));row.addView(sound,new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
  TextView sens=new TextView(this);sens.setText("検出感度（右ほど敏感）");root.addView(sens);sensitivity=new SeekBar(this);sensitivity.setMax(100);sensitivity.setProgress(50);root.addView(sensitivity);
- LinearLayout tailRow=new LinearLayout(this);TextView tailLabel=new TextView(this);tailLabel.setText("フィニッシュ後の余裕");tailRow.addView(tailLabel,new LinearLayout.LayoutParams(0,-2,1));tail=spinner("0.5秒","1秒","2秒");tail.setSelection(1);tailRow.addView(tail,new LinearLayout.LayoutParams(0,-2,1));root.addView(tailRow);
+ LinearLayout tailRow=new LinearLayout(this);TextView tailLabel=new TextView(this);tailLabel.setText("フィニッシュ後の余裕");tailRow.addView(tailLabel,new LinearLayout.LayoutParams(0,-2,1));tail=spinner("0.2秒","0.5秒","0.7秒");tail.setSelection(1);tailRow.addView(tail,new LinearLayout.LayoutParams(0,-2,1));root.addView(tailRow);
  autoPlay=new CheckBox(this);autoPlay.setText("撮影後に自動再生（戻ると撮影再開）");root.addView(autoPlay);
  toggle=new Button(this);toggle.setText("自動撮影開始");root.addView(toggle);toggle.setOnClickListener(v->{if(active)stopSession();else{if(video==null||busy)return;active=true;stableSince=0;toggle.setText("自動撮影停止");show("アドレスを取ってください",0xffeeeeee);}});
  LinearLayout buttons=new LinearLayout(this);Button camera=new Button(this);camera.setText("カメラ切替");buttons.addView(camera,new LinearLayout.LayoutParams(0,-2,1));camera.setOnClickListener(v->{if(!active&&!busy){front=!front;bind();}});play=new Button(this);play.setText("最新動画を再生");play.setEnabled(false);buttons.addView(play,new LinearLayout.LayoutParams(0,-2,1));play.setOnClickListener(v->{if(!busy)openReplay();});root.addView(buttons);setContentView(root);show("撮影開始を押してください",Color.WHITE);
@@ -77,7 +77,7 @@ public class MainActivity extends ComponentActivity {
  case DOWNSWING:show("切り返し・ダウンスイング",0xffff6262);break;
  case IMPACT:show("インパクト付近通過",0xffff6262);break;
  case FOLLOW:show("フォロースルー検出",0xffff6262);break;
- case FINISH:state=State.FINISHING;show("フィニッシュ検出",0xff64df90);long endToken=swingStart;long delay=new long[]{500,1000,2000}[tail.getSelectedItemPosition()];handler.postDelayed(()->{if(state==State.FINISHING&&swingStart==endToken)finish(true);},delay);break;
+ case FINISH:state=State.FINISHING;show("フィニッシュ検出",0xff64df90);long endToken=swingStart;long delay=new long[]{200,500,700}[tail.getSelectedItemPosition()];handler.postDelayed(()->{if(state==State.FINISHING&&swingStart==endToken)finish(true);},delay);break;
  case CANCEL:finish(false);break;
  default:break;
  }
