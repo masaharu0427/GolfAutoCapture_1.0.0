@@ -32,20 +32,21 @@ public class MainActivity extends ComponentActivity {
  enum State { WAIT, STARTING, READY, SWING, FINISHING, SAVING }
  State state=State.WAIT;
  Spinner fps; TextView fpsStatus; int boundFps=0, generation=0; boolean snapshotBusy; volatile boolean destroyed;
- PreviewView preview; TextView status,count; Button toggle,play,trace; Spinner sound,direction,hand,tail; CheckBox autoPlay; SeekBar sensitivity; VideoView replay;
+ PreviewView preview; TextView status,count; Button toggle,play,trace; Spinner sound,direction,hand,tail,hold; CheckBox autoPlay; SeekBar sensitivity; VideoView replay;
  ProcessCameraProvider provider; VideoCapture<Recorder> video; Recording recording;
  PoseDetector detector; ExecutorService analysis=Executors.newSingleThreadExecutor(), io=Executors.newSingleThreadExecutor();
  Handler handler=new Handler(Looper.getMainLooper()); ToneGenerator tone; TextToSpeech tts; boolean voiceReady,active,front,busy,keep; int saved;
+ static final long[] HOLD_MS={300,500,800,1000};
  long stableSince,recordStart,swingStart,previousTime; float lastX,lastY,lastSx,lastSy,lastHx,lastHy; final SwingPhase phases=new SwingPhase(); File temp; Uri latest; String captureLabel;
  @Override public void onCreate(Bundle b){super.onCreate(b); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); tone=new ToneGenerator(AudioManager.STREAM_MUSIC,75); tts=new TextToSpeech(this,s->{if(s==TextToSpeech.SUCCESS){tts.setLanguage(Locale.JAPAN);voiceReady=true;}});
  detector=PoseDetection.getClient(new PoseDetectorOptions.Builder().setDetectorMode(PoseDetectorOptions.STREAM_MODE).build());
  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(12,12,12,12);root.setBackgroundColor(0xff14181d);
- TextView title=new TextView(this);title.setText("Golf Auto Capture  1.0.6");title.setTextSize(22);root.addView(title);
+ TextView title=new TextView(this);title.setText("Golf Auto Capture  1.0.7");title.setTextSize(22);root.addView(title);
  preview=new PreviewView(this);preview.setScaleType(PreviewView.ScaleType.FIT_CENTER);root.addView(preview,new LinearLayout.LayoutParams(-1,0,1));
  status=new TextView(this);status.setTextSize(21);status.setGravity(Gravity.CENTER);root.addView(status); count=new TextView(this);root.addView(count);count.setText("保存済み 0 本");
  LinearLayout row=new LinearLayout(this);direction=spinner("正面","後方");hand=spinner("右打ち","左打ち");sound=spinner("効果音","音声案内","両方","無音");row.addView(direction,new LinearLayout.LayoutParams(0,-2,1));row.addView(hand,new LinearLayout.LayoutParams(0,-2,1));row.addView(sound,new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
  TextView sens=new TextView(this);sens.setText("検出感度（右ほど敏感）");root.addView(sens);sensitivity=new SeekBar(this);sensitivity.setMax(100);sensitivity.setProgress(50);root.addView(sensitivity);
- LinearLayout tailRow=new LinearLayout(this);TextView tailLabel=new TextView(this);tailLabel.setText("フィニッシュ後の余裕");tailRow.addView(tailLabel,new LinearLayout.LayoutParams(0,-2,1));tail=spinner("0.2秒","0.5秒","0.7秒");tail.setSelection(1);tailRow.addView(tail,new LinearLayout.LayoutParams(0,-2,1));root.addView(tailRow);
+ LinearLayout tailRow=new LinearLayout(this);TextView tailLabel=new TextView(this);tailLabel.setText("フィニッシュ後の余裕");tailRow.addView(tailLabel,new LinearLayout.LayoutParams(0,-2,1));tail=spinner("0.2秒","0.5秒","0.7秒");tail.setSelection(1);tailRow.addView(tail,new LinearLayout.LayoutParams(0,-2,1));root.addView(tailRow);LinearLayout holdRow=new LinearLayout(this);TextView holdLabel=new TextView(this);holdLabel.setText("アドレスの静止時間");holdRow.addView(holdLabel,new LinearLayout.LayoutParams(0,-2,1));hold=spinner("0.3秒","0.5秒","0.8秒","1.0秒");hold.setSelection(1);holdRow.addView(hold,new LinearLayout.LayoutParams(0,-2,1));root.addView(holdRow);
  LinearLayout fpsRow=new LinearLayout(this);TextView fpsLabel=new TextView(this);fpsLabel.setText("撮影速度");fpsRow.addView(fpsLabel,new LinearLayout.LayoutParams(0,-2,1));fps=spinner("30fps（従来）","60fps","120fps","240fps");fpsRow.addView(fps,new LinearLayout.LayoutParams(0,-2,1));root.addView(fpsRow);fpsStatus=new TextView(this);root.addView(fpsStatus);
  fps.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){} public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(provider!=null&&!active&&!busy&&new int[]{30,60,120,240}[pos]!=boundFps)bind();}});
  autoPlay=new CheckBox(this);autoPlay.setText("撮影後に自動再生（戻ると撮影再開）");root.addView(autoPlay);
@@ -88,7 +89,7 @@ public class MainActivity extends ComponentActivity {
  if(!fresh){stableSince=0;phases.trackingLost();return;}
  boolean address=AddressGate.posture((wy-sy)/scale,(float)Math.hypot(x(lw)-x(rw),y(lw)-y(rw))/scale,!valid(la,ra)||wy<Math.max(y(la),y(ra)),sensitivity.getProgress());
  float threshold=.65f-sensitivity.getProgress()*.004f;
- if(state==State.WAIT){if(address&&AddressGate.stable(speed,sensitivity.getProgress())){if(stableSince==0)stableSince=now;show("アドレス認識：準備中…",0xff64df90);if(now-stableSince>=1000){phases.reset(wx,wy,scale,sx,sy,hx,hy);startRecording();}}else{stableSince=0;show(address?"アドレス認識：両手を安定させてください":"アドレス待ち：両手を肩より下に",Color.WHITE);}return;}
+ if(state==State.WAIT){if(address&&AddressGate.stable(speed,sensitivity.getProgress())){if(stableSince==0)stableSince=now;show("アドレス認識：準備中…",0xff64df90);if(now-stableSince>=HOLD_MS[hold.getSelectedItemPosition()]){phases.reset(wx,wy,scale,sx,sy,hx,hy);startRecording();}}else{stableSince=0;show(address?"アドレス認識：両手を安定させてください":"アドレス待ち：両手を肩より下に",Color.WHITE);}return;}
  SwingPhase.Phase before=phases.phase;
  SwingPhase.Phase phase=phases.update(wx,wy,sx,sy,hx,hy,speed,bodySpeed,threshold);
  if(phase==before)return;
