@@ -5,11 +5,11 @@ final class SwingPhase {
  enum Phase { READY, BACKSWING, DOWNSWING, IMPACT, FOLLOW, FINISH, CANCEL }
  Phase phase=Phase.READY;
  float baseX,baseY,scale,baseSx,baseSy,baseHx,baseHy,peak,followPeak,previousLift;
- int moving,descending,quiet,returning;
+ int moving,descending,quiet,returning,settled;
  boolean started,bodyMoved;
  void reset(float x,float y,float s,float sx,float sy,float hx,float hy){
   phase=Phase.READY;baseX=x;baseY=y;scale=Math.max(25,s);baseSx=sx;baseSy=sy;baseHx=hx;baseHy=hy;
-  peak=followPeak=previousLift=0;moving=descending=quiet=returning=0;started=bodyMoved=false;
+  peak=followPeak=previousLift=0;moving=descending=quiet=returning=settled=0;started=bodyMoved=false;
  }
  Phase update(float x,float y,float sx,float sy,float hx,float hy,float wristSpeed,float bodySpeed,float threshold){
   float lift=(baseY-y)/scale, displacement=(float)Math.hypot(x-baseX,y-baseY)/scale;
@@ -36,7 +36,9 @@ final class SwingPhase {
     break;
    case FOLLOW:
     followPeak=Math.max(followPeak,lift);
-    // A confirmed follow-through may end high, low, or with immediate club lowering.
+    // P10: hands held high near their follow-through peak and nearly still for 2 detections.
+    if(followPeak>.90f && lift>followPeak-.10f && wristSpeed<.45f){if(++settled>=2){phase=Phase.FINISH;break;}}else settled=0;
+    // Fallbacks: a confirmed follow-through may end high, low, or with immediate club lowering.
     if(wristSpeed<.85f && Math.abs(delta)<.10f){if(++quiet>=4)phase=Phase.FINISH;}else quiet=0;
     if(followPeak-lift>.28f && delta<-.025f){if(++returning>=2)phase=Phase.FINISH;}else returning=0;
     break;
@@ -44,5 +46,5 @@ final class SwingPhase {
   }
   return phase;
  }
- void trackingLost(){moving=quiet=returning=0;}
+ void trackingLost(){moving=quiet=returning=settled=0;}
 }
